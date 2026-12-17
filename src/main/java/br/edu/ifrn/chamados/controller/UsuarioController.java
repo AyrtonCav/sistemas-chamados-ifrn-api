@@ -1,9 +1,10 @@
 package br.edu.ifrn.chamados.controller;
 
-import br.edu.ifrn.chamados.enums.TipoUsuario;
-import br.edu.ifrn.chamados.model.Usuario;
-import br.edu.ifrn.chamados.model.Chamado;
+import br.edu.ifrn.chamados.dto.ChamadoResponse;
+import br.edu.ifrn.chamados.dto.UsuarioRequest;
+import br.edu.ifrn.chamados.dto.UsuarioResponse;
 import br.edu.ifrn.chamados.enums.Status;
+import br.edu.ifrn.chamados.enums.TipoUsuario;
 import br.edu.ifrn.chamados.service.ChamadoService;
 import br.edu.ifrn.chamados.service.UsuarioService;
 import jakarta.validation.Valid;
@@ -33,12 +34,12 @@ public class UsuarioController {
     }
 
     @PostMapping
-    public ResponseEntity<Usuario> create(@Valid @RequestBody Usuario usuario) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(usuarioService.create(usuario));
+    public ResponseEntity<UsuarioResponse> create(@Valid @RequestBody UsuarioRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(usuarioService.create(request));
     }
 
     @GetMapping
-    public ResponseEntity<Page<Usuario>> findAll(
+    public ResponseEntity<Page<UsuarioResponse>> findAll(
             @RequestParam(name = "nome", required = false) String nome,
             @RequestParam(name = "tipo", required = false) TipoUsuario tipo,
             @RequestParam(name = "setorId", required = false) Long setorId,
@@ -47,19 +48,19 @@ public class UsuarioController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Usuario> findById(@PathVariable Long id) {
-        return ResponseEntity.ok(usuarioService.findById(id));
+    public ResponseEntity<UsuarioResponse> findById(@PathVariable Long id) {
+        return ResponseEntity.ok(usuarioService.getById(id));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<Usuario> update(
+    public ResponseEntity<UsuarioResponse> update(
             @PathVariable Long id,
-            @Valid @RequestBody Usuario usuario) {
-        return ResponseEntity.ok(usuarioService.update(id, usuario));
+            @Valid @RequestBody UsuarioRequest request) {
+        return ResponseEntity.ok(usuarioService.update(id, request));
     }
 
     @GetMapping("/{id}/chamados")
-    public ResponseEntity<Page<Chamado>> findChamados(
+    public ResponseEntity<Page<ChamadoResponse>> findChamados(
             @PathVariable Long id,
             @RequestParam(name = "status", required = false) Status status,
             Pageable pageable) {

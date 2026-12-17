@@ -74,6 +74,23 @@ curl -X PATCH http://localhost:8080/chamados/1/assumir \
   -d '{"tecnicoId":1}'
 ```
 
+## DTOs e MapStruct
+
+Os controllers recebem DTOs de entrada e devolvem DTOs de resposta. Os services resolvem os vínculos
+com registros existentes e usam os mappers para converter entre DTOs e entidades JPA. Nos pedidos de
+cadastro, vínculos usam o formato `{"id": 1}`. As respostas trazem campos como `setorId`,
+`setorNome` e `categoriaNome`.
+
+- `GET /chamados/{id}` inclui a lista de interações convertida pelo MapStruct. As listagens paginadas
+  de chamados trazem os dados de cada item sem carregar o histórico.
+- `PATCH /setores/{id}` altera `nome`, `sigla` ou ambos. Campos ausentes ou nulos mantêm o valor
+  atual. O `PUT` recebe os dois campos obrigatórios.
+- `POST /chamados/{id}/interacoes` recebe `autorId` e `texto`. Nesta etapa, o solicitante e o
+  técnico atribuído podem registrar interações em chamados abertos ou em atendimento.
+
+Para consultar o código gerado, execute `./mvnw compile` (ou `.\mvnw.cmd compile` no Windows)
+e abra `target/generated-sources/annotations/br/edu/ifrn/chamados/mapper/`.
+
 ## Estudos obrigatórios: Flyway e evolução de schema
 
 ### Histórico de migrations

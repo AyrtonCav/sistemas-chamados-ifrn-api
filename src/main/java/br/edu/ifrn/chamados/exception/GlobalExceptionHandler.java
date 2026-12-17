@@ -1,13 +1,14 @@
 package br.edu.ifrn.chamados.exception;
 
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.bind.MethodArgumentNotValidException;
-import jakarta.persistence.EntityNotFoundException;
 
 import java.time.Instant;
 
@@ -37,6 +38,12 @@ public class GlobalExceptionHandler {
                 HttpStatus.BAD_REQUEST,
                 errorMessage,
                 request.getRequestURI());
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<StandardError> handleInvalidBody(HttpMessageNotReadableException exception,
+            HttpServletRequest request) {
+        return buildErrorResponse(HttpStatus.BAD_REQUEST, "Corpo da requisição inválido.", request.getRequestURI());
     }
 
     @ExceptionHandler(RegraNegocioException.class)

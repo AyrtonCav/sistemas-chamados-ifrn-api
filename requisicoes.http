@@ -52,3 +52,32 @@ Content-Type: application/json
 {
   "tecnicoId": {{tecnicoId}}
 }
+
+### Atualiza só a sigla de um setor. Use uma sigla livre.
+PATCH {{baseUrl}}/setores/{{setorId}}
+Content-Type: application/json
+
+{
+  "sigla": "TI-IFRN"
+}
+
+### Registra uma interação do técnico após ele assumir o chamado.
+POST {{baseUrl}}/chamados/{{chamadoId}}/interacoes
+Content-Type: application/json
+
+{
+  "autorId": {{tecnicoId}},
+  "texto": "Vou verificar os cabos e a entrada de vídeo."
+}
+
+### Consulta o chamado e seu histórico.
+GET {{baseUrl}}/chamados/{{chamadoId}}
+
+### Resolve o chamado após registrar a interação.
+PATCH {{baseUrl}}/chamados/{{chamadoId}}/resolver
+Content-Type: application/json
+
+{
+  "tecnicoId": {{tecnicoId}},
+  "solucao": "Cabo de vídeo substituído e projeção restabelecida."
+}

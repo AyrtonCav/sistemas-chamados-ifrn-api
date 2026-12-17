@@ -15,7 +15,7 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     boolean existsByEmailAndIdNot(String email, Long id);
 
     @Query("SELECT u FROM Usuario u WHERE " +
-            "(:nome IS NULL OR LOWER(u.nome) LIKE LOWER(CONCAT('%', :nome, '%'))) AND " +
+            "(:nome IS NULL OR LOWER(u.nome) LIKE LOWER(CONCAT('%', CAST(:nome AS String), '%'))) AND " +
             "(:tipo IS NULL OR u.tipo = :tipo) AND " +
             "(:setorId IS NULL OR u.setor.id = :setorId)")
     Page<Usuario> findByFiltros(

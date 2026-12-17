@@ -1,7 +1,10 @@
 package br.edu.ifrn.chamados.service;
 
+import br.edu.ifrn.chamados.dto.UsuarioRequest;
+import br.edu.ifrn.chamados.dto.UsuarioResponse;
 import br.edu.ifrn.chamados.enums.TipoUsuario;
 import br.edu.ifrn.chamados.exception.RegraNegocioException;
+import br.edu.ifrn.chamados.mapper.UsuarioMapper;
 import br.edu.ifrn.chamados.model.Setor;
 import br.edu.ifrn.chamados.model.Usuario;
 import br.edu.ifrn.chamados.repository.UsuarioRepository;
@@ -9,30 +12,42 @@ import jakarta.persistence.EntityNotFoundException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class UsuarioService {
 
     private final UsuarioRepository usuarioRepository;
     private final SetorService setorService;
+    private final UsuarioMapper usuarioMapper;
 
-    public UsuarioService(UsuarioRepository usuarioRepository, SetorService setorService) {
+    public UsuarioService(
+            UsuarioRepository usuarioRepository, SetorService setorService, UsuarioMapper usuarioMapper) {
         this.usuarioRepository = usuarioRepository;
         this.setorService = setorService;
+        this.usuarioMapper = usuarioMapper;
     }
 
-    public Usuario create(Usuario usuario) {
+    @Transactional
+    public UsuarioResponse create(UsuarioRequest request) {
+        Usuario usuario = usuarioMapper.toEntity(request);
         if (usuarioRepository.existsByEmail(usuario.getEmail())) {
             throw emailDuplicado();
         }
 
-        usuario.setSetor(resolveSetor(usuario));
-        return usuarioRepository.save(usuario);
+        usuario.setSetor(resolveSetor(request));
+        return usuarioMapper.toResponse(usuarioRepository.save(usuario));
     }
 
-    public Page<Usuario> findAll(String nome, TipoUsuario tipo, Long setorId, Pageable pageable) {
+    @Transactional(readOnly = true)
+    public Page<UsuarioResponse> findAll(String nome, TipoUsuario tipo, Long setorId, Pageable pageable) {
         String nomeFiltro = nome == null || nome.isBlank() ? null : nome;
-        return usuarioRepository.findByFiltros(nomeFiltro, tipo, setorId, pageable);
+        return usuarioRepository.findByFiltros(nomeFiltro, tipo, setorId, pageable).map(usuarioMapper::toResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public UsuarioResponse getById(Long id) {
+        return usuarioMapper.toResponse(findById(id));
     }
 
     public Usuario findById(Long id) {
@@ -40,35 +55,34 @@ public class UsuarioService {
                 .orElseThrow(() -> new EntityNotFoundException("Usuário não encontrado: " + id));
     }
 
-    public Usuario update(Long id, Usuario usuarioAtualizado) {
+    @Transactional
+    public UsuarioResponse update(Long id, UsuarioRequest request) {
         Usuario usuario = findById(id);
 
-        if (usuarioRepository.existsByEmailAndIdNot(usuarioAtualizado.getEmail(), id)) {
+        if (usuarioRepository.existsByEmailAndIdNot(request.email(), id)) {
             throw emailDuplicado();
         }
 
-        usuario.setNome(usuarioAtualizado.getNome());
-        usuario.setEmail(usuarioAtualizado.getEmail());
-        usuario.setMatricula(usuarioAtualizado.getMatricula());
-        usuario.setTipo(usuarioAtualizado.getTipo());
-        usuario.setSetor(resolveSetor(usuarioAtualizado));
-        return usuarioRepository.save(usuario);
+        Setor setor = resolveSetor(request);
+        usuarioMapper.update(request, usuario);
+        usuario.setSetor(setor);
+        return usuarioMapper.toResponse(usuarioRepository.save(usuario));
     }
 
-    private Setor resolveSetor(Usuario usuario) {
-        if (usuario.getTipo() == TipoUsuario.SOLICITANTE) {
+    private Setor resolveSetor(UsuarioRequest request) {
+        if (request.tipo() == TipoUsuario.SOLICITANTE) {
             return null;
         }
 
-        if (usuario.getTipo() != TipoUsuario.TECNICO) {
+        if (request.tipo() != TipoUsuario.TECNICO) {
             throw new RegraNegocioException("Tipo de usuário é obrigatório.");
         }
 
-        if (usuario.getSetor() == null || usuario.getSetor().getId() == null) {
+        if (request.setor() == null) {
             throw new RegraNegocioException("Técnicos devem estar vinculados a um setor.");
         }
 
-        return setorService.findById(usuario.getSetor().getId());
+        return setorService.findById(request.setor().id());
     }
 
     private RegraNegocioException emailDuplicado() {

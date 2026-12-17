@@ -1,7 +1,9 @@
 package br.edu.ifrn.chamados.controller;
 
-import br.edu.ifrn.chamados.model.Categoria;
+import br.edu.ifrn.chamados.dto.CategoriaRequest;
+import br.edu.ifrn.chamados.dto.CategoriaResponse;
 import br.edu.ifrn.chamados.service.CategoriaService;
+import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -27,12 +29,12 @@ public class CategoriaController {
     }
 
     @PostMapping
-    public ResponseEntity<Categoria> create(@RequestBody Categoria categoria) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(categoriaService.create(categoria));
+    public ResponseEntity<CategoriaResponse> create(@Valid @RequestBody CategoriaRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(categoriaService.create(request));
     }
 
     @GetMapping
-    public ResponseEntity<Page<Categoria>> findAll(
+    public ResponseEntity<Page<CategoriaResponse>> findAll(
             @RequestParam(name = "nome", required = false) String nome,
             @RequestParam(name = "setorId", required = false) Long setorId,
             Pageable pageable) {
@@ -40,15 +42,15 @@ public class CategoriaController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Categoria> findById(@PathVariable Long id) {
-        return ResponseEntity.ok(categoriaService.findById(id));
+    public ResponseEntity<CategoriaResponse> findById(@PathVariable Long id) {
+        return ResponseEntity.ok(categoriaService.getById(id));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<Categoria> update(
+    public ResponseEntity<CategoriaResponse> update(
             @PathVariable Long id,
-            @RequestBody Categoria categoria) {
-        return ResponseEntity.ok(categoriaService.update(id, categoria));
+            @Valid @RequestBody CategoriaRequest request) {
+        return ResponseEntity.ok(categoriaService.update(id, request));
     }
 
     @DeleteMapping("/{id}")

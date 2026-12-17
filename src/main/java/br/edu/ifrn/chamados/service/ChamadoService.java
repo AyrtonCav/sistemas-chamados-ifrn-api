@@ -1,13 +1,21 @@
 package br.edu.ifrn.chamados.service;
 
+import br.edu.ifrn.chamados.dto.ChamadoRequest;
+import br.edu.ifrn.chamados.dto.ChamadoResponse;
+import br.edu.ifrn.chamados.dto.InteracaoRequest;
+import br.edu.ifrn.chamados.dto.InteracaoResponse;
 import br.edu.ifrn.chamados.enums.Prioridade;
 import br.edu.ifrn.chamados.enums.Status;
+import br.edu.ifrn.chamados.enums.TipoUsuario;
 import br.edu.ifrn.chamados.exception.RegraNegocioException;
-import br.edu.ifrn.chamados.model.Chamado;
+import br.edu.ifrn.chamados.mapper.ChamadoMapper;
+import br.edu.ifrn.chamados.mapper.InteracaoMapper;
 import br.edu.ifrn.chamados.model.Categoria;
+import br.edu.ifrn.chamados.model.Chamado;
+import br.edu.ifrn.chamados.model.Interacao;
 import br.edu.ifrn.chamados.model.Usuario;
 import br.edu.ifrn.chamados.repository.ChamadoRepository;
-import br.edu.ifrn.chamados.enums.TipoUsuario;
+import br.edu.ifrn.chamados.repository.InteracaoRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -23,25 +31,30 @@ public class ChamadoService {
     private final ChamadoRepository chamadoRepository;
     private final UsuarioService usuarioService;
     private final CategoriaService categoriaService;
+    private final InteracaoRepository interacaoRepository;
+    private final ChamadoMapper chamadoMapper;
+    private final InteracaoMapper interacaoMapper;
 
     public ChamadoService(
             ChamadoRepository chamadoRepository,
             UsuarioService usuarioService,
-            CategoriaService categoriaService) {
+            CategoriaService categoriaService,
+            InteracaoRepository interacaoRepository,
+            ChamadoMapper chamadoMapper,
+            InteracaoMapper interacaoMapper) {
         this.chamadoRepository = chamadoRepository;
         this.usuarioService = usuarioService;
         this.categoriaService = categoriaService;
+        this.interacaoRepository = interacaoRepository;
+        this.chamadoMapper = chamadoMapper;
+        this.interacaoMapper = interacaoMapper;
     }
 
     @Transactional
-    public Chamado create(Chamado chamado) {
-        chamado.setId(null);
-        chamado.setTecnico(null);
-        chamado.setDataFechamento(null);
-        chamado.setSolucao(null);
-
-        Usuario solicitante = findSolicitante(chamado);
-        Categoria categoria = findCategoria(chamado);
+    public ChamadoResponse create(ChamadoRequest request) {
+        Usuario solicitante = findSolicitante(request.solicitante().id());
+        Categoria categoria = categoriaService.findById(request.categoria().id());
+        Chamado chamado = chamadoMapper.toEntity(request);
 
         chamado.setSolicitante(solicitante);
         chamado.setCategoria(categoria);
@@ -52,12 +65,12 @@ public class ChamadoService {
             chamado.setPrioridade(Prioridade.MEDIA);
         }
 
-        return chamadoRepository.save(chamado);
+        return chamadoMapper.toResponse(chamadoRepository.save(chamado));
     }
 
     @Transactional
-    public Chamado assumir(Long id, Long tecnicoId) {
-        Chamado chamado = findById(id);
+    public ChamadoResponse assumir(Long id, Long tecnicoId) {
+        Chamado chamado = findByIdForUpdate(id);
         Usuario tecnico = findTecnico(tecnicoId);
 
         if (chamado.getStatus() != Status.ABERTO) {
@@ -72,12 +85,12 @@ public class ChamadoService {
 
         chamado.setStatus(Status.EM_ATENDIMENTO);
         chamado.setTecnico(tecnico);
-        return chamadoRepository.save(chamado);
+        return chamadoMapper.toResponse(chamadoRepository.save(chamado));
     }
 
     @Transactional
-    public Chamado resolver(Long id, Long tecnicoId, String solucao) {
-        Chamado chamado = findById(id);
+    public ChamadoResponse resolver(Long id, Long tecnicoId, String solucao) {
+        Chamado chamado = findByIdForUpdate(id);
 
         if (chamado.getStatus() != Status.EM_ATENDIMENTO) {
             throw new RegraNegocioException("Chamado não está em atendimento.");
@@ -94,12 +107,12 @@ public class ChamadoService {
         chamado.setStatus(Status.RESOLVIDO);
         chamado.setSolucao(solucao);
         chamado.setDataFechamento(LocalDateTime.now());
-        return chamadoRepository.save(chamado);
+        return chamadoMapper.toResponse(chamadoRepository.save(chamado));
     }
 
     @Transactional
-    public Chamado cancelar(Long id, Long solicitanteId) {
-        Chamado chamado = findById(id);
+    public ChamadoResponse cancelar(Long id, Long solicitanteId) {
+        Chamado chamado = findByIdForUpdate(id);
 
         if (chamado.getStatus() != Status.ABERTO) {
             throw new RegraNegocioException("Chamado não está aberto.");
@@ -112,10 +125,11 @@ public class ChamadoService {
 
         chamado.setStatus(Status.CANCELADO);
         chamado.setDataFechamento(LocalDateTime.now());
-        return chamadoRepository.save(chamado);
+        return chamadoMapper.toResponse(chamadoRepository.save(chamado));
     }
 
-    public Page<Chamado> findAll(
+    @Transactional(readOnly = true)
+    public Page<ChamadoResponse> findAll(
             Status status,
             Prioridade prioridade,
             Long setorId,
@@ -127,22 +141,44 @@ public class ChamadoService {
             Pageable pageable) {
         return chamadoRepository.findByFiltros(
                 status, prioridade, setorId, categoriaId, solicitanteId, tecnicoId,
-                dataInicio, dataFim, pageable);
+                dataInicio, dataFim, pageable).map(chamadoMapper::toListItem);
     }
 
-    public Page<Chamado> findByUsuario(Long usuarioId, Status status, Pageable pageable) {
+    @Transactional(readOnly = true)
+    public Page<ChamadoResponse> findByUsuario(Long usuarioId, Status status, Pageable pageable) {
         usuarioService.findById(usuarioId);
-        return chamadoRepository.findByUsuarioIdAndStatus(usuarioId, status, pageable);
+        return chamadoRepository.findByUsuarioIdAndStatus(usuarioId, status, pageable).map(chamadoMapper::toListItem);
     }
 
-    public Chamado findById(Long id) {
-        return chamadoRepository.findById(id)
+    @Transactional
+    public InteracaoResponse registrarInteracao(Long id, InteracaoRequest request) {
+        Chamado chamado = findByIdForUpdate(id);
+        if (chamado.getStatus() == Status.RESOLVIDO || chamado.getStatus() == Status.CANCELADO) {
+            throw new RegraNegocioException("Chamado encerrado não aceita interações.");
+        }
+
+        Usuario autor = usuarioService.findById(request.autorId());
+        if (!autor.equals(chamado.getSolicitante()) && !autor.equals(chamado.getTecnico())) {
+            throw new RegraNegocioException("Apenas o solicitante ou o técnico atribuído pode interagir.");
+        }
+
+        Interacao interacao = interacaoMapper.toEntity(request);
+        interacao.setAutor(autor);
+        interacao.setChamado(chamado);
+        interacao.setDataHora(LocalDateTime.now());
+        return interacaoMapper.toResponse(interacaoRepository.save(interacao));
+    }
+
+    private Chamado findByIdForUpdate(Long id) {
+        return chamadoRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new EntityNotFoundException("Chamado não encontrado: " + id));
     }
 
-    public Chamado findByIdComInteracoes(Long id) {
-        return chamadoRepository.findByIdWithInteracoes(id)
+    @Transactional(readOnly = true)
+    public ChamadoResponse findByIdComInteracoes(Long id) {
+        Chamado chamado = chamadoRepository.findByIdWithInteracoes(id)
                 .orElseThrow(() -> new EntityNotFoundException("Chamado não encontrado: " + id));
+        return chamadoMapper.toResponse(chamado);
     }
 
     private Usuario findTecnico(Long tecnicoId) {
@@ -157,26 +193,12 @@ public class ChamadoService {
         }
     }
 
-    private Usuario findSolicitante(Chamado chamado) {
-        if (chamado == null || chamado.getSolicitante() == null
-                || chamado.getSolicitante().getId() == null) {
-            throw new EntityNotFoundException("Solicitante não informado");
-        }
-
-        Usuario solicitante = usuarioService.findById(chamado.getSolicitante().getId());
+    private Usuario findSolicitante(Long id) {
+        Usuario solicitante = usuarioService.findById(id);
         if (solicitante.getTipo() != TipoUsuario.SOLICITANTE) {
             throw new RegraNegocioException("Apenas solicitantes podem abrir chamados.");
         }
 
         return solicitante;
-    }
-
-    private Categoria findCategoria(Chamado chamado) {
-        if (chamado == null || chamado.getCategoria() == null
-                || chamado.getCategoria().getId() == null) {
-            throw new EntityNotFoundException("Categoria não informada");
-        }
-
-        return categoriaService.findById(chamado.getCategoria().getId());
     }
 }
