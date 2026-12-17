@@ -13,6 +13,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import br.edu.ifrn.chamados.dto.RegistroRequest;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 @Service
 public class UsuarioService {
@@ -20,12 +22,15 @@ public class UsuarioService {
     private final UsuarioRepository usuarioRepository;
     private final SetorService setorService;
     private final UsuarioMapper usuarioMapper;
+    private final PasswordEncoder passwordEncoder;
+
 
     public UsuarioService(
-            UsuarioRepository usuarioRepository, SetorService setorService, UsuarioMapper usuarioMapper) {
+            UsuarioRepository usuarioRepository, SetorService setorService, UsuarioMapper usuarioMapper, PasswordEncoder passwordEncoder) {
         this.usuarioRepository = usuarioRepository;
         this.setorService = setorService;
         this.usuarioMapper = usuarioMapper;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Transactional
@@ -37,6 +42,20 @@ public class UsuarioService {
 
         usuario.setSetor(resolveSetor(request));
         return usuarioMapper.toResponse(usuarioRepository.save(usuario));
+    }
+
+    @Transactional
+    public UsuarioResponse registrar(RegistroRequest request) {
+        if (usuarioRepository.existsByEmail(request.email())) {
+            throw emailDuplicado();
+        }
+
+        Usuario usuario = usuarioMapper.toEntity(request);
+        usuario.setTipo(TipoUsuario.SOLICITANTE);
+        usuario.setSenhaHash(passwordEncoder.encode(request.senha()));
+
+        Usuario salvo = usuarioRepository.save(usuario);
+        return usuarioMapper.toResponse(salvo);
     }
 
     @Transactional(readOnly = true)

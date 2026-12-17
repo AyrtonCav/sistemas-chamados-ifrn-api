@@ -5,6 +5,8 @@ services:
       POSTGRES_DB: ${DB_NAME:-chamados}
       POSTGRES_USER: ${DB_USER:-admin}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-SenhaDeDev123!}
+      APP_JWT_SECRET: ${APP_JWT_SECRET}
+      APP_JWT_EXPIRATION_SECONDS: ${APP_JWT_EXPIRATION_SECONDS:-1800}
     ports:
       - "5432:5432"
     volumes:
