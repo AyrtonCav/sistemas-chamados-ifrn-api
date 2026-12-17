@@ -50,6 +50,14 @@ public class Usuario implements UserDetails {
     @NotNull(message = "O tipo de usuário é obrigatório")
     private TipoUsuario tipo;
 
+    @Column(nullable = false)
+    private boolean ativo = true;
+
+    @Override
+    public boolean isEnabled() {
+        return ativo;
+    }
+
     @ManyToOne
     @JoinColumn(name = "setor_id")
     private Setor setor;

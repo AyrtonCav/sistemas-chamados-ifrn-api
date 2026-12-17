@@ -1,5 +1,6 @@
 package br.edu.ifrn.chamados.service;
 
+import br.edu.ifrn.chamados.config.JwtConfig;
 import br.edu.ifrn.chamados.dto.LoginResponse;
 import br.edu.ifrn.chamados.model.Usuario;
 import java.time.Instant;
@@ -19,6 +20,9 @@ public class JwtService {
 
     public JwtService(JwtEncoder jwtEncoder,
                       @Value("${APP_JWT_EXPIRATION_SECONDS:1800}") long expiraEmSegundos) {
+        if (expiraEmSegundos <= 0) {
+            throw new IllegalArgumentException("APP_JWT_EXPIRATION_SECONDS deve ser positivo.");
+        }
         this.jwtEncoder = jwtEncoder;
         this.expiraEmSegundos = expiraEmSegundos;
     }
@@ -27,11 +31,12 @@ public class JwtService {
         Instant agora = Instant.now();
 
         JwtClaimsSet claims = JwtClaimsSet.builder()
-                .issuer("chamados-ifrn")
+                .issuer(JwtConfig.EMISSOR)
                 .subject(usuario.getEmail())
                 .issuedAt(agora)
                 .expiresAt(agora.plusSeconds(expiraEmSegundos))
                 .claim("perfil", usuario.getTipo().name())
+                .claim("uid", usuario.getId().toString())
                 .build();
 
         JwsHeader cabecalho = JwsHeader.with(MacAlgorithm.HS256).build();

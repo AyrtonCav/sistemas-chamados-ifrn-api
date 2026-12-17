@@ -5,10 +5,8 @@ services:
       POSTGRES_DB: ${DB_NAME:-chamados}
       POSTGRES_USER: ${DB_USER:-admin}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-SenhaDeDev123!}
-      APP_JWT_SECRET: ${APP_JWT_SECRET}
-      APP_JWT_EXPIRATION_SECONDS: ${APP_JWT_EXPIRATION_SECONDS:-1800}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -28,8 +26,16 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${DB_NAME:-chamados}
       SPRING_DATASOURCE_USERNAME: ${DB_USER:-admin}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-SenhaDeDev123!}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-}
+      APP_JWT_EXPIRATION_SECONDS: ${APP_JWT_EXPIRATION_SECONDS:-1800}
+      APP_ADMIN_EMAIL: ${APP_ADMIN_EMAIL:-admin@chamados.local}
+      APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-}
+      APP_ADMIN_MATRICULA: ${APP_ADMIN_MATRICULA:-999999999}
+    volumes:
+      - api_credentials:/run/chamados
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
 
 volumes:
   postgres_data:
+  api_credentials:

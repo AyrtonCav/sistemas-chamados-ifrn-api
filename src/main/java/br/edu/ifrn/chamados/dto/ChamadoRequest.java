@@ -11,6 +11,5 @@ public record ChamadoRequest(
         @NotBlank @Size(max = 1000) String descricao,
         @NotBlank @Size(max = 255) String local,
         Prioridade prioridade,
-        @NotNull @Valid ReferenciaRequest categoria,
-        @NotNull @Valid ReferenciaRequest solicitante) {
+        @NotNull @Valid ReferenciaRequest categoria) {
 }

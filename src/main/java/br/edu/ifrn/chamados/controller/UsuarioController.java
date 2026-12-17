@@ -7,12 +7,15 @@ import br.edu.ifrn.chamados.enums.Status;
 import br.edu.ifrn.chamados.enums.TipoUsuario;
 import br.edu.ifrn.chamados.service.ChamadoService;
 import br.edu.ifrn.chamados.service.UsuarioService;
+import br.edu.ifrn.chamados.security.UsuarioAutenticado;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -59,11 +62,18 @@ public class UsuarioController {
         return ResponseEntity.ok(usuarioService.update(id, request));
     }
 
+    @PatchMapping("/{id}/desativar")
+    public ResponseEntity<Void> desativar(@PathVariable Long id) {
+        usuarioService.desativar(id);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/{id}/chamados")
     public ResponseEntity<Page<ChamadoResponse>> findChamados(
+            @AuthenticationPrincipal UsuarioAutenticado ator,
             @PathVariable Long id,
             @RequestParam(name = "status", required = false) Status status,
             Pageable pageable) {
-        return ResponseEntity.ok(chamadoService.findByUsuario(id, status, pageable));
+        return ResponseEntity.ok(chamadoService.findByUsuario(ator, id, status, pageable));
     }
 }

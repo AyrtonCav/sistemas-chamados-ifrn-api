@@ -1,83 +1,74 @@
 @baseUrl = http://localhost:8080
-@setorId = 1
-@categoriaId = 2
-@solicitanteId = 3
-@tecnicoId = 1
+@adminEmail = admin@chamados.local
+@adminSenha =
+@adminToken =
+@solicitanteToken =
+@tecnicoToken =
 @chamadoId = 1
 
-### Cria um setor. Use valores únicos caso os dados iniciais já tenham sido inseridos.
-POST {{baseUrl}}/setores
+### Copie a senha inicial de: docker compose exec api cat /run/chamados/admin-password
+POST {{baseUrl}}/auth/login
 Content-Type: application/json
 
-{
-  "nome": "Biblioteca",
-  "sigla": "BIB"
-}
+{"email":"{{adminEmail}}","senha":"{{adminSenha}}"}
 
-### Cria um técnico e valida a associação obrigatória com um setor existente.
+### Cadastrar técnico do setor 1
 POST {{baseUrl}}/usuarios
+Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
-{
-  "nome": "João Técnico",
-  "email": "joao.tecnico@ifrn.edu.br",
-  "matricula": 100003,
-  "tipo": "TECNICO",
-  "setor": {
-    "id": {{setorId}}
-  }
-}
+{"nome":"Técnico Demo","email":"tecnico.demo@ifrn.edu.br","matricula":300010,"setor":{"id":1},"senha":"senha-demo-tecnico"}
 
-### Abre um chamado. Valida solicitante, categoria, status ABERTO e prioridade informada.
+### Registrar solicitante
+POST {{baseUrl}}/auth/registrar
+Content-Type: application/json
+
+{"nome":"Solicitante Demo","email":"solicitante.demo@ifrn.edu.br","matricula":300011,"senha":"senha-demo-solicitante"}
+
+### Login do solicitante
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{"email":"solicitante.demo@ifrn.edu.br","senha":"senha-demo-solicitante"}
+
+### Abrir chamado como solicitante. Use o id retornado como chamadoId.
 POST {{baseUrl}}/chamados
+Authorization: Bearer {{solicitanteToken}}
 Content-Type: application/json
 
-{
-  "titulo": "Projetor sem imagem",
-  "descricao": "O projetor do laboratório 3 liga, mas não exibe imagem.",
-  "local": "Laboratório 3",
-  "prioridade": "ALTA",
-  "categoria": {
-    "id": {{categoriaId}}
-  },
-  "solicitante": {
-    "id": {{solicitanteId}}
-  }
-}
+{"titulo":"Projetor sem imagem","descricao":"A tela fica escura.","local":"Laboratório","prioridade":"ALTA","categoria":{"id":2}}
 
-### Técnico do mesmo setor assume o chamado e altera o status para EM_ATENDIMENTO.
+### Login do técnico
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{"email":"tecnico.demo@ifrn.edu.br","senha":"senha-demo-tecnico"}
+
+### Assumir
 PATCH {{baseUrl}}/chamados/{{chamadoId}}/assumir
-Content-Type: application/json
+Authorization: Bearer {{tecnicoToken}}
 
-{
-  "tecnicoId": {{tecnicoId}}
-}
-
-### Atualiza só a sigla de um setor. Use uma sigla livre.
-PATCH {{baseUrl}}/setores/{{setorId}}
-Content-Type: application/json
-
-{
-  "sigla": "TI-IFRN"
-}
-
-### Registra uma interação do técnico após ele assumir o chamado.
+### Interagir
 POST {{baseUrl}}/chamados/{{chamadoId}}/interacoes
+Authorization: Bearer {{tecnicoToken}}
 Content-Type: application/json
 
-{
-  "autorId": {{tecnicoId}},
-  "texto": "Vou verificar os cabos e a entrada de vídeo."
-}
+{"texto":"Foi encontrada uma falha no cabo HDMI."}
 
-### Consulta o chamado e seu histórico.
-GET {{baseUrl}}/chamados/{{chamadoId}}
-
-### Resolve o chamado após registrar a interação.
+### Resolver
 PATCH {{baseUrl}}/chamados/{{chamadoId}}/resolver
+Authorization: Bearer {{tecnicoToken}}
 Content-Type: application/json
 
-{
-  "tecnicoId": {{tecnicoId}},
-  "solucao": "Cabo de vídeo substituído e projeção restabelecida."
-}
+{"solucao":"Cabo HDMI substituído."}
+
+### Consultar histórico como solicitante
+GET {{baseUrl}}/chamados/{{chamadoId}}
+Authorization: Bearer {{solicitanteToken}}
+
+### Sem token: 401
+GET {{baseUrl}}/chamados
+
+### Solicitante em rota de administrador: 403
+GET {{baseUrl}}/setores
+Authorization: Bearer {{solicitanteToken}}

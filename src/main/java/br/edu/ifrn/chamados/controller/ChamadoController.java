@@ -7,16 +7,16 @@ import br.edu.ifrn.chamados.dto.InteracaoResponse;
 import br.edu.ifrn.chamados.enums.Prioridade;
 import br.edu.ifrn.chamados.enums.Status;
 import br.edu.ifrn.chamados.service.ChamadoService;
+import br.edu.ifrn.chamados.security.UsuarioAutenticado;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -39,12 +39,14 @@ public class ChamadoController {
     }
 
     @PostMapping
-    public ResponseEntity<ChamadoResponse> create(@Valid @RequestBody ChamadoRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(chamadoService.create(request));
+    public ResponseEntity<ChamadoResponse> create(@AuthenticationPrincipal UsuarioAutenticado ator,
+            @Valid @RequestBody ChamadoRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(chamadoService.create(ator, request));
     }
 
     @GetMapping
     public ResponseEntity<Page<ChamadoResponse>> findAll(
+            @AuthenticationPrincipal UsuarioAutenticado ator,
             @RequestParam(required = false) Status status,
             @RequestParam(required = false) Prioridade prioridade,
             @RequestParam(required = false) Long setorId,
@@ -57,50 +59,47 @@ public class ChamadoController {
             LocalDateTime dataFim,
             Pageable pageable) {
         return ResponseEntity.ok(chamadoService.findAll(
-                status, prioridade, setorId, categoriaId, solicitanteId, tecnicoId,
+                ator, status, prioridade, setorId, categoriaId, solicitanteId, tecnicoId,
                 dataInicio, dataFim, pageable));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ChamadoResponse> findById(@PathVariable Long id) {
-        return ResponseEntity.ok(chamadoService.findByIdComInteracoes(id));
+    public ResponseEntity<ChamadoResponse> findById(@PathVariable Long id,
+            @AuthenticationPrincipal UsuarioAutenticado ator) {
+        return ResponseEntity.ok(chamadoService.findByIdComInteracoes(id, ator));
     }
 
     @PatchMapping("/{id}/assumir")
     public ResponseEntity<ChamadoResponse> assumir(
             @PathVariable Long id,
-            @Valid @RequestBody AssumirRequest request) {
-        return ResponseEntity.ok(chamadoService.assumir(id, request.tecnicoId()));
+            @AuthenticationPrincipal UsuarioAutenticado ator) {
+        return ResponseEntity.ok(chamadoService.assumir(id, ator));
     }
 
     @PatchMapping("/{id}/resolver")
     public ResponseEntity<ChamadoResponse> resolver(
             @PathVariable Long id,
+            @AuthenticationPrincipal UsuarioAutenticado ator,
             @Valid @RequestBody ResolverRequest request) {
-        return ResponseEntity.ok(chamadoService.resolver(id, request.tecnicoId(), request.solucao()));
+        return ResponseEntity.ok(chamadoService.resolver(id, ator, request.solucao()));
     }
 
     @PatchMapping("/{id}/cancelar")
     public ResponseEntity<ChamadoResponse> cancelar(
             @PathVariable Long id,
-            @Valid @RequestBody CancelarRequest request) {
-        return ResponseEntity.ok(chamadoService.cancelar(id, request.solicitanteId()));
+            @AuthenticationPrincipal UsuarioAutenticado ator) {
+        return ResponseEntity.ok(chamadoService.cancelar(id, ator));
     }
 
     @PostMapping("/{id}/interacoes")
     public ResponseEntity<InteracaoResponse> registrarInteracao(
             @PathVariable Long id,
+            @AuthenticationPrincipal UsuarioAutenticado ator,
             @Valid @RequestBody InteracaoRequest request) {
-        InteracaoResponse interacao = chamadoService.registrarInteracao(id, request);
+        InteracaoResponse interacao = chamadoService.registrarInteracao(id, ator, request);
         return ResponseEntity.status(HttpStatus.CREATED).body(interacao);
     }
 
-    public record AssumirRequest(@NotNull @Positive Long tecnicoId) {
-    }
-
-    public record ResolverRequest(@NotNull @Positive Long tecnicoId, @NotBlank @Size(max = 1000) String solucao) {
-    }
-
-    public record CancelarRequest(@NotNull @Positive Long solicitanteId) {
+    public record ResolverRequest(@NotBlank @Size(max = 1000) String solucao) {
     }
 }

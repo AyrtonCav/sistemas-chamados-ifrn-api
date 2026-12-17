@@ -17,6 +17,8 @@ import java.util.Optional;
 
 public interface ChamadoRepository extends JpaRepository<Chamado, Long>, JpaSpecificationExecutor<Chamado> {
     @Query("SELECT c FROM Chamado c WHERE " +
+           "(:solicitanteVisivel IS NULL OR c.solicitante.id = :solicitanteVisivel) AND " +
+           "(:setorVisivel IS NULL OR c.categoria.setor.id = :setorVisivel) AND " +
            "(:status IS NULL OR c.status = :status) AND " +
            "(:prioridade IS NULL OR c.prioridade = :prioridade) AND " +
            "(:setorId IS NULL OR c.categoria.setor.id = :setorId) AND " +
@@ -34,15 +36,19 @@ public interface ChamadoRepository extends JpaRepository<Chamado, Long>, JpaSpec
             @Param("tecnicoId") Long tecnicoId,
             @Param("dataInicio") LocalDateTime dataInicio,
             @Param("dataFim") LocalDateTime dataFim,
+            @Param("solicitanteVisivel") Long solicitanteVisivel,
+            @Param("setorVisivel") Long setorVisivel,
             Pageable pageable
     );
 
     @Query("SELECT c FROM Chamado c WHERE " +
            "(c.solicitante.id = :usuarioId OR c.tecnico.id = :usuarioId) AND " +
-           "(:status IS NULL OR c.status = :status)")
+           "(:status IS NULL OR c.status = :status) AND " +
+           "(:setorVisivel IS NULL OR c.categoria.setor.id = :setorVisivel)")
     Page<Chamado> findByUsuarioIdAndStatus(
             @Param("usuarioId") Long usuarioId,
             @Param("status") Status status,
+            @Param("setorVisivel") Long setorVisivel,
             Pageable pageable
     );
 
@@ -52,14 +58,4 @@ public interface ChamadoRepository extends JpaRepository<Chamado, Long>, JpaSpec
 
     @Query("SELECT c FROM Chamado c LEFT JOIN FETCH c.interacoes WHERE c.id = :id")
     Optional<Chamado> findByIdWithInteracoes(@Param("id") Long id);
-
-    /* Mantém a consulta legada disponível para os próximos endpoints. */
-    @Query("SELECT c FROM Chamado c WHERE " +
-           "(c.solicitante.id = :usuarioId OR c.tecnico.id = :usuarioId) AND " +
-           "(:status IS NULL OR c.status = :status)")
-    Page<Chamado> findByFiltros(
-            @Param("usuarioId") Long usuarioId,
-            @Param("status") Status status,
-            Pageable pageable
-    );
 }

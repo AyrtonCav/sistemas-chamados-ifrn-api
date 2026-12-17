@@ -1,95 +1,66 @@
 # API REST — Sistema de Chamados IFRN
 
-API REST para registrar, acompanhar e tratar chamados de suporte do IFRN. O projeto usa Java 21, Spring Boot 4, Spring Data JPA, PostgreSQL e Flyway.
-
-## Descrição do projeto
-
-A API organiza chamados por setor e categoria. Solicitantes abrem chamados; técnicos do setor responsável podem assumi-los e resolvê-los; o solicitante pode cancelá-los enquanto estiverem abertos. O ciclo de vida permitido é:
-
-`ABERTO → EM_ATENDIMENTO → RESOLVIDO`
-
-`ABERTO → CANCELADO`
+API para registrar e tratar chamados de suporte. Usa Java 21, Spring Boot, PostgreSQL, Flyway, DTOs com MapStruct e autenticação com Spring Security, BCrypt e JWT.
 
 ## Como executar
 
-Pré-requisito: Docker Desktop ou Docker Engine com Docker Compose v2.
+Na raiz do projeto, com Docker e Docker Compose v2:
 
-1. Clone o repositório e entre na pasta do projeto.
-
-2. Suba a API e o PostgreSQL com um único comando:
-
-   ```bash
-   docker compose up
-   ```
-
-   Para reconstruir a imagem após mudar o código-fonte, use opcionalmente `docker compose up --build`.
-
-3. Aguarde os logs indicarem que a aplicação iniciou. A API estará disponível em `http://localhost:8080` e o PostgreSQL em `localhost:5432`.
-
-4. Para encerrar os containers, pressione `Ctrl+C` ou execute:
-
-   ```bash
-   docker compose down
-   ```
-
-5. Para remover também os dados persistidos do banco, execute:
-
-   ```bash
-   docker compose down -v
-   ```
-
-O Compose configura as variáveis `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` e `SPRING_DATASOURCE_PASSWORD` para a API. As credenciais podem ser alteradas antes da execução por variáveis de ambiente ou por um arquivo `.env` não versionado.
-
-## Exemplos de requisição
-
-Criar um setor:
-
-```bash
-curl -X POST http://localhost:8080/setores \
-  -H "Content-Type: application/json" \
-  -d '{"nome":"Tecnologia da Informação","sigla":"TI"}'
+```powershell
+docker compose up --build
 ```
 
-Criar um técnico vinculado ao setor de ID `1`:
+A API atende em `http://localhost:8080`. O Compose aguarda o PostgreSQL ficar saudável, e o Flyway aplica as migrations na inicialização. Use `docker compose down` para parar. Os volumes preservam os dados e as credenciais locais entre reinicializações.
 
-```bash
-curl -X POST http://localhost:8080/usuarios \
-  -H "Content-Type: application/json" \
-  -d '{"nome":"Maria Técnica","email":"maria.tecnica@ifrn.edu.br","matricula":100003,"tipo":"TECNICO","setor":{"id":1}}'
+### Administrador inicial
+
+O e-mail padrão é **`admin@chamados.local`**. Na primeira subida local, a senha é gerada e a conta é cadastrada com BCrypt. Em outro terminal, obtenha a senha do ambiente local:
+
+```powershell
+docker compose exec api cat /run/chamados/admin-password
 ```
 
-Abrir um chamado com a categoria `2` e o solicitante `3`:
+Se você definiu `APP_ADMIN_PASSWORD` antes da primeira subida, use o valor configurado. O seed é idempotente: encontra a conta já criada e preserva seu hash. Os usuários de exemplo da V2 sem hash continuam no banco. Para usar um técnico de exemplo, o administrador pode editar a conta e atribuir uma senha ou cadastrar um técnico novo.
 
-```bash
-curl -X POST http://localhost:8080/chamados \
-  -H "Content-Type: application/json" \
-  -d '{"titulo":"Projetor queimado","descricao":"O projetor do laboratório 3 não liga.","local":"Laboratório 3","prioridade":"ALTA","categoria":{"id":2},"solicitante":{"id":3}}'
-```
+O Compose aceita as seguintes variáveis opcionais, no ambiente ou em um `.env` local:
 
-Um técnico assume o chamado `1`:
+| Variável | Uso |
+|---|---|
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Credenciais do PostgreSQL local. O Compose fornece valores de desenvolvimento por padrão. |
+| `APP_ADMIN_EMAIL`, `APP_ADMIN_MATRICULA` | Identificação do seed. Padrões: `admin@chamados.local` e `999999999`. |
+| `APP_ADMIN_PASSWORD` | Senha inicial escolhida por você. Se estiver vazia, o Compose gera e guarda a senha no volume `api_credentials`. |
+| `APP_JWT_SECRET` | Chave de assinatura HS256 em Base64, com pelo menos 32 bytes após decodificar. Se estiver vazia, a inicialização gera e guarda uma chave aleatória no volume `api_credentials`. |
+| `APP_JWT_EXPIRATION_SECONDS` | Prazo do token em segundos. Padrão: `1800`. |
 
-```bash
-curl -X PATCH http://localhost:8080/chamados/1/assumir \
-  -H "Content-Type: application/json" \
-  -d '{"tecnicoId":1}'
-```
+Para executar o JAR diretamente, defina `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` e `APP_JWT_SECRET`. Defina também `APP_ADMIN_PASSWORD` para criar o administrador no banco escolhido.
 
-## DTOs e MapStruct
+## Login e demonstração
 
-Os controllers recebem DTOs de entrada e devolvem DTOs de resposta. Os services resolvem os vínculos
-com registros existentes e usam os mappers para converter entre DTOs e entidades JPA. Nos pedidos de
-cadastro, vínculos usam o formato `{"id": 1}`. As respostas trazem campos como `setorId`,
-`setorNome` e `categoriaNome`.
+Faça `POST /auth/login` com `Content-Type: application/json` e os campos `email` e `senha`. A API responde com `token`, `tipo: Bearer` e `expiraEmSegundos`. Em uma rota protegida, use o cabeçalho `Authorization: Bearer <token>`.
 
-- `GET /chamados/{id}` inclui a lista de interações convertida pelo MapStruct. As listagens paginadas
-  de chamados trazem os dados de cada item sem carregar o histórico.
-- `PATCH /setores/{id}` altera `nome`, `sigla` ou ambos. Campos ausentes ou nulos mantêm o valor
-  atual. O `PUT` recebe os dois campos obrigatórios.
-- `POST /chamados/{id}/interacoes` recebe `autorId` e `texto`. Nesta etapa, o solicitante e o
-  técnico atribuído podem registrar interações em chamados abertos ou em atendimento.
+Importe [chamados-v2.postman_collection.json](chamados-v2.postman_collection.json) no Postman. Preencha a variável local `adminSenha` com a senha do seed e execute as requisições na ordem. O roteiro faz login como administrador, cria um técnico, registra e autentica um solicitante, abre um chamado, assume, interage, resolve e verifica as respostas **401** e **403**. Os e-mails e matrículas da demonstração são gerados no começo da execução. O arquivo [requisicoes.http](requisicoes.http) traz exemplos para uso manual.
 
-Para consultar o código gerado, execute `./mvnw compile` (ou `.\mvnw.cmd compile` no Windows)
-e abra `target/generated-sources/annotations/br/edu/ifrn/chamados/mapper/`.
+| Método e rota | Acesso |
+|---|---|
+| `POST /auth/registrar`, `POST /auth/login` | Público. O registro sempre cria SOLICITANTE. |
+| `POST /setores`, `GET /setores`, `GET /setores/{id}`, `PUT /setores/{id}`, `PATCH /setores/{id}`, `DELETE /setores/{id}` | ADMIN. O PATCH mantém os campos ausentes ou nulos. |
+| `GET /setores/{id}/categorias` | ADMIN. |
+| `POST /categorias`, `GET /categorias`, `GET /categorias/{id}`, `PUT /categorias/{id}`, `DELETE /categorias/{id}` | ADMIN. |
+| `POST /usuarios`, `PUT /usuarios/{id}`, `PATCH /usuarios/{id}/desativar` | ADMIN. Escrita exclusiva para técnicos. O cadastro exige `senha` e `setor: {"id": 1}`; a edição aceita senha omitida para preservá-la. |
+| `GET /usuarios`, `GET /usuarios/{id}` | ADMIN. |
+| `GET /usuarios/{id}/chamados` | ADMIN ou próprio usuário. Para técnico, a listagem também é limitada ao setor atual. |
+| `GET /chamados`, `GET /chamados/{id}` | ADMIN vê todos; SOLICITANTE, os próprios; TECNICO, os do setor atual. |
+| `POST /chamados`, `PATCH /chamados/{id}/cancelar` | SOLICITANTE. O cancelamento exige chamado próprio e aberto. |
+| `PATCH /chamados/{id}/assumir`, `PATCH /chamados/{id}/resolver` | TECNICO do setor. A resolução exige o técnico atribuído e o campo `solucao`. |
+| `POST /chamados/{id}/interacoes` | Solicitante do chamado ou técnico atribuído do setor atual. Envie apenas `texto`. |
+
+A autoria é obtida do usuário autenticado. O cadastro de chamado recebe `titulo`, `descricao`, `local`, `categoria: {"id": 2}` e, opcionalmente, `prioridade`. Assumir e cancelar dispensam corpo. Os erros **401** e **403** são devolvidos em JSON com `timestamp`, `status`, `error`, `message` e `path`.
+
+## Onde mostrar o código na entrevista
+
+- **Autenticação:** `AuthController` recebe a solicitação; `AuthService` usa o `AuthenticationManager` para verificar a senha; `JwtService` emite o JWT.
+- **Validação e autorização:** `SecurityConfig` configura o filtro Bearer do Spring Security e os perfis por URL. `JwtConfig` valida HS256, emissor e expiração. `JwtUsuarioConverter` consulta o usuário atual para aplicar o bloqueio de técnicos desativados. `ChamadoService` verifica dono, setor e atribuição. `UsuarioService` usa `@PreAuthorize` nas operações administrativas sobre técnicos.
+- **MapStruct:** `ChamadoMapper` achata os dados relacionados, `InteracaoMapper` mapeia o histórico e `SetorMapper.patch` atualiza a entidade existente com `@MappingTarget`. Use `./mvnw compile` (ou `.\mvnw.cmd compile` no Windows) e abra `target/generated-sources/annotations/br/edu/ifrn/chamados/mapper/` para mostrar o Java gerado.
 
 ## Estudos obrigatórios: Flyway e evolução de schema
 

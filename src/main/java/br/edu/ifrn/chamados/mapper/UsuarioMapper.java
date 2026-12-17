@@ -20,7 +20,9 @@ public interface UsuarioMapper {
     @Mapping(target = "setor", ignore = true)
     @Mapping(target = "interacoes", ignore = true)
     @Mapping(target = "senhaHash", ignore = true)
+    @Mapping(target = "ativo", ignore = true)
     @Mapping(target = "authorities", ignore = true)
+    @Mapping(target = "tipo", ignore = true)
     Usuario toEntity(UsuarioRequest request);
 
     @Mapping(target = "id", ignore = true)
@@ -28,6 +30,7 @@ public interface UsuarioMapper {
     @Mapping(target = "setor", ignore = true)
     @Mapping(target = "interacoes", ignore = true)
     @Mapping(target = "senhaHash", ignore = true)
+    @Mapping(target = "ativo", ignore = true)
     @Mapping(target = "authorities", ignore = true)
     Usuario toEntity(RegistroRequest request);
 
@@ -35,6 +38,8 @@ public interface UsuarioMapper {
     @Mapping(target = "setor", ignore = true)
     @Mapping(target = "interacoes", ignore = true)
     @Mapping(target = "senhaHash", ignore = true)
+    @Mapping(target = "ativo", ignore = true)
     @Mapping(target = "authorities", ignore = true)
+    @Mapping(target = "tipo", ignore = true)
     void update(UsuarioRequest request, @MappingTarget Usuario entity);
 }
