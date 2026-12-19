@@ -1,21 +1,28 @@
 package br.edu.ifrn.chamados.service;
 
+import br.edu.ifrn.chamados.dto.ChamadoRequest;
+import br.edu.ifrn.chamados.dto.ChamadoResponse;
+import br.edu.ifrn.chamados.dto.InteracaoRequest;
+import br.edu.ifrn.chamados.dto.InteracaoResponse;
 import br.edu.ifrn.chamados.enums.Prioridade;
 import br.edu.ifrn.chamados.enums.Status;
-import br.edu.ifrn.chamados.exception.RegraNegocioException;
-import br.edu.ifrn.chamados.model.Chamado;
-import br.edu.ifrn.chamados.model.Categoria;
-import br.edu.ifrn.chamados.model.Usuario;
-import br.edu.ifrn.chamados.repository.ChamadoRepository;
 import br.edu.ifrn.chamados.enums.TipoUsuario;
+import br.edu.ifrn.chamados.exception.RegraNegocioException;
+import br.edu.ifrn.chamados.mapper.ChamadoMapper;
+import br.edu.ifrn.chamados.mapper.InteracaoMapper;
+import br.edu.ifrn.chamados.model.Chamado;
+import br.edu.ifrn.chamados.model.Interacao;
+import br.edu.ifrn.chamados.repository.ChamadoRepository;
+import br.edu.ifrn.chamados.repository.InteracaoRepository;
+import br.edu.ifrn.chamados.security.UsuarioAutenticado;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.Objects;
 
 @Service
 public class ChamadoService {
@@ -23,160 +30,159 @@ public class ChamadoService {
     private final ChamadoRepository chamadoRepository;
     private final UsuarioService usuarioService;
     private final CategoriaService categoriaService;
+    private final InteracaoRepository interacaoRepository;
+    private final ChamadoMapper chamadoMapper;
+    private final InteracaoMapper interacaoMapper;
 
-    public ChamadoService(
-            ChamadoRepository chamadoRepository,
-            UsuarioService usuarioService,
-            CategoriaService categoriaService) {
+    public ChamadoService(ChamadoRepository chamadoRepository, UsuarioService usuarioService,
+            CategoriaService categoriaService, InteracaoRepository interacaoRepository,
+            ChamadoMapper chamadoMapper, InteracaoMapper interacaoMapper) {
         this.chamadoRepository = chamadoRepository;
         this.usuarioService = usuarioService;
         this.categoriaService = categoriaService;
+        this.interacaoRepository = interacaoRepository;
+        this.chamadoMapper = chamadoMapper;
+        this.interacaoMapper = interacaoMapper;
     }
 
     @Transactional
-    public Chamado create(Chamado chamado) {
-        chamado.setId(null);
-        chamado.setTecnico(null);
-        chamado.setDataFechamento(null);
-        chamado.setSolucao(null);
-
-        Usuario solicitante = findSolicitante(chamado);
-        Categoria categoria = findCategoria(chamado);
-
-        chamado.setSolicitante(solicitante);
-        chamado.setCategoria(categoria);
+    public ChamadoResponse create(UsuarioAutenticado ator, ChamadoRequest request) {
+        Chamado chamado = chamadoMapper.toEntity(request);
+        chamado.setSolicitante(usuarioService.findById(ator.id()));
+        chamado.setCategoria(categoriaService.findById(request.categoria().id()));
         chamado.setStatus(Status.ABERTO);
         chamado.setDataAbertura(LocalDateTime.now());
-
         if (chamado.getPrioridade() == null) {
             chamado.setPrioridade(Prioridade.MEDIA);
         }
 
-        return chamadoRepository.save(chamado);
+        return chamadoMapper.toResponse(chamadoRepository.save(chamado));
     }
 
     @Transactional
-    public Chamado assumir(Long id, Long tecnicoId) {
-        Chamado chamado = findById(id);
-        Usuario tecnico = findTecnico(tecnicoId);
-
+    public ChamadoResponse assumir(Long id, UsuarioAutenticado ator) {
+        Chamado chamado = findByIdForUpdate(id);
+        exigirSetorDoChamado(chamado, ator);
         if (chamado.getStatus() != Status.ABERTO) {
             throw new RegraNegocioException("Chamado não está aberto.");
         }
 
-        if (tecnico.getSetor() == null || chamado.getCategoria() == null
-                || chamado.getCategoria().getSetor() == null
-                || !Objects.equals(tecnico.getSetor().getId(), chamado.getCategoria().getSetor().getId())) {
-            throw new RegraNegocioException("Técnico de outro setor");
-        }
-
         chamado.setStatus(Status.EM_ATENDIMENTO);
-        chamado.setTecnico(tecnico);
-        return chamadoRepository.save(chamado);
+        chamado.setTecnico(usuarioService.findById(ator.id()));
+        return chamadoMapper.toResponse(chamado);
     }
 
     @Transactional
-    public Chamado resolver(Long id, Long tecnicoId, String solucao) {
-        Chamado chamado = findById(id);
-
+    public ChamadoResponse resolver(Long id, UsuarioAutenticado ator, String solucao) {
+        Chamado chamado = findByIdForUpdate(id);
+        exigirSetorDoChamado(chamado, ator);
+        exigirTecnicoAtribuido(chamado, ator);
         if (chamado.getStatus() != Status.EM_ATENDIMENTO) {
             throw new RegraNegocioException("Chamado não está em atendimento.");
-        }
-
-        if (chamado.getTecnico() == null || !Objects.equals(chamado.getTecnico().getId(), tecnicoId)) {
-            throw new RegraNegocioException("Apenas o técnico atribuído pode resolver");
-        }
-
-        if (solucao == null || solucao.isBlank()) {
-            throw new RegraNegocioException("Solução é obrigatória");
         }
 
         chamado.setStatus(Status.RESOLVIDO);
         chamado.setSolucao(solucao);
         chamado.setDataFechamento(LocalDateTime.now());
-        return chamadoRepository.save(chamado);
+        return chamadoMapper.toResponse(chamado);
     }
 
     @Transactional
-    public Chamado cancelar(Long id, Long solicitanteId) {
-        Chamado chamado = findById(id);
-
+    public ChamadoResponse cancelar(Long id, UsuarioAutenticado ator) {
+        Chamado chamado = findByIdForUpdate(id);
+        exigirSolicitanteDoChamado(chamado, ator);
         if (chamado.getStatus() != Status.ABERTO) {
             throw new RegraNegocioException("Chamado não está aberto.");
         }
 
-        if (chamado.getSolicitante() == null
-                || !Objects.equals(chamado.getSolicitante().getId(), solicitanteId)) {
-            throw new RegraNegocioException("Apenas o solicitante pode cancelar");
-        }
-
         chamado.setStatus(Status.CANCELADO);
         chamado.setDataFechamento(LocalDateTime.now());
-        return chamadoRepository.save(chamado);
+        return chamadoMapper.toResponse(chamado);
     }
 
-    public Page<Chamado> findAll(
-            Status status,
-            Prioridade prioridade,
-            Long setorId,
-            Long categoriaId,
-            Long solicitanteId,
-            Long tecnicoId,
-            LocalDateTime dataInicio,
-            LocalDateTime dataFim,
+    @Transactional(readOnly = true)
+    public Page<ChamadoResponse> findAll(UsuarioAutenticado ator, Status status, Prioridade prioridade,
+            Long setorId, Long categoriaId, Long solicitanteId, Long tecnicoId,
+            LocalDateTime dataInicio, LocalDateTime dataFim, Pageable pageable) {
+        Long solicitanteVisivel = ator.tipo() == TipoUsuario.SOLICITANTE ? ator.id() : null;
+        Long setorVisivel = ator.tipo() == TipoUsuario.TECNICO ? setorDoTecnico(ator) : null;
+        return chamadoRepository.findByFiltros(status, prioridade, setorId, categoriaId, solicitanteId, tecnicoId,
+                dataInicio, dataFim, solicitanteVisivel, setorVisivel, pageable).map(chamadoMapper::toListItem);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ChamadoResponse> findByUsuario(UsuarioAutenticado ator, Long usuarioId, Status status,
             Pageable pageable) {
-        return chamadoRepository.findByFiltros(
-                status, prioridade, setorId, categoriaId, solicitanteId, tecnicoId,
-                dataInicio, dataFim, pageable);
-    }
+        if (ator.tipo() != TipoUsuario.ADMIN && !ator.id().equals(usuarioId)) {
+            throw new AccessDeniedException("A listagem pertence a outro usuário.");
+        }
 
-    public Page<Chamado> findByUsuario(Long usuarioId, Status status, Pageable pageable) {
         usuarioService.findById(usuarioId);
-        return chamadoRepository.findByUsuarioIdAndStatus(usuarioId, status, pageable);
+        Long setorVisivel = ator.tipo() == TipoUsuario.TECNICO ? setorDoTecnico(ator) : null;
+        return chamadoRepository.findByUsuarioIdAndStatus(usuarioId, status, setorVisivel, pageable)
+                .map(chamadoMapper::toListItem);
     }
 
-    public Chamado findById(Long id) {
-        return chamadoRepository.findById(id)
+    @Transactional
+    public InteracaoResponse registrarInteracao(Long id, UsuarioAutenticado ator, InteracaoRequest request) {
+        Chamado chamado = findByIdForUpdate(id);
+        if (ator.tipo() == TipoUsuario.SOLICITANTE) {
+            exigirSolicitanteDoChamado(chamado, ator);
+        } else {
+            exigirSetorDoChamado(chamado, ator);
+            exigirTecnicoAtribuido(chamado, ator);
+        }
+        if (chamado.getStatus() == Status.RESOLVIDO || chamado.getStatus() == Status.CANCELADO) {
+            throw new RegraNegocioException("Chamado encerrado não aceita interações.");
+        }
+
+        Interacao interacao = interacaoMapper.toEntity(request);
+        interacao.setAutor(usuarioService.findById(ator.id()));
+        interacao.setChamado(chamado);
+        interacao.setDataHora(LocalDateTime.now());
+        return interacaoMapper.toResponse(interacaoRepository.save(interacao));
+    }
+
+    @Transactional(readOnly = true)
+    public ChamadoResponse findByIdComInteracoes(Long id, UsuarioAutenticado ator) {
+        Chamado chamado = chamadoRepository.findByIdWithInteracoes(id)
+                .orElseThrow(() -> new EntityNotFoundException("Chamado não encontrado: " + id));
+
+        switch (ator.tipo()) {
+            case ADMIN -> { }
+            case SOLICITANTE -> exigirSolicitanteDoChamado(chamado, ator);
+            case TECNICO -> exigirSetorDoChamado(chamado, ator);
+        }
+        return chamadoMapper.toResponse(chamado);
+    }
+
+    private Chamado findByIdForUpdate(Long id) {
+        return chamadoRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new EntityNotFoundException("Chamado não encontrado: " + id));
     }
 
-    public Chamado findByIdComInteracoes(Long id) {
-        return chamadoRepository.findByIdWithInteracoes(id)
-                .orElseThrow(() -> new EntityNotFoundException("Chamado não encontrado: " + id));
-    }
-
-    private Usuario findTecnico(Long tecnicoId) {
-        try {
-            Usuario tecnico = usuarioService.findById(tecnicoId);
-            if (tecnico.getTipo() != TipoUsuario.TECNICO) {
-                throw new RegraNegocioException("Usuário informado não é técnico.");
-            }
-            return tecnico;
-        } catch (EntityNotFoundException exception) {
-            throw new RegraNegocioException("Técnico não encontrado.");
+    private void exigirSolicitanteDoChamado(Chamado chamado, UsuarioAutenticado ator) {
+        if (!chamado.getSolicitante().getId().equals(ator.id())) {
+            throw new AccessDeniedException("O chamado pertence a outro solicitante.");
         }
     }
 
-    private Usuario findSolicitante(Chamado chamado) {
-        if (chamado == null || chamado.getSolicitante() == null
-                || chamado.getSolicitante().getId() == null) {
-            throw new EntityNotFoundException("Solicitante não informado");
+    private void exigirSetorDoChamado(Chamado chamado, UsuarioAutenticado ator) {
+        if (!setorDoTecnico(ator).equals(chamado.getCategoria().getSetor().getId())) {
+            throw new AccessDeniedException("O chamado pertence a outro setor.");
         }
-
-        Usuario solicitante = usuarioService.findById(chamado.getSolicitante().getId());
-        if (solicitante.getTipo() != TipoUsuario.SOLICITANTE) {
-            throw new RegraNegocioException("Apenas solicitantes podem abrir chamados.");
-        }
-
-        return solicitante;
     }
 
-    private Categoria findCategoria(Chamado chamado) {
-        if (chamado == null || chamado.getCategoria() == null
-                || chamado.getCategoria().getId() == null) {
-            throw new EntityNotFoundException("Categoria não informada");
+    private Long setorDoTecnico(UsuarioAutenticado ator) {
+        if (ator.setorId() == null) {
+            throw new AccessDeniedException("O técnico não está vinculado a um setor.");
         }
+        return ator.setorId();
+    }
 
-        return categoriaService.findById(chamado.getCategoria().getId());
+    private void exigirTecnicoAtribuido(Chamado chamado, UsuarioAutenticado ator) {
+        if (chamado.getTecnico() == null || !chamado.getTecnico().getId().equals(ator.id())) {
+            throw new AccessDeniedException("A operação exige o técnico atribuído ao chamado.");
+        }
     }
 }

@@ -12,7 +12,7 @@ public interface CategoriaRepository extends JpaRepository<Categoria, Long> {
     Page<Categoria> findBySetorId(Long setorId, Pageable pageable);
 
     @Query("SELECT c FROM Categoria c WHERE " +
-            "(:nome IS NULL OR LOWER(c.nome) LIKE LOWER(CONCAT('%', :nome, '%'))) AND " +
+            "(:nome IS NULL OR LOWER(c.nome) LIKE LOWER(CONCAT('%', CAST(:nome AS String), '%'))) AND " +
             "(:setorId IS NULL OR c.setor.id = :setorId)")
 
     Page<Categoria> findByFiltros(

@@ -1,13 +1,18 @@
 package br.edu.ifrn.chamados.exception;
 
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.bind.MethodArgumentNotValidException;
-import jakarta.persistence.EntityNotFoundException;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 
@@ -39,6 +44,12 @@ public class GlobalExceptionHandler {
                 request.getRequestURI());
     }
 
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<StandardError> handleInvalidBody(HttpMessageNotReadableException exception,
+            HttpServletRequest request) {
+        return buildErrorResponse(HttpStatus.BAD_REQUEST, "Corpo da requisição inválido.", request.getRequestURI());
+    }
+
     @ExceptionHandler(RegraNegocioException.class)
     public ResponseEntity<StandardError> handleRegraNegocioException(
             RegraNegocioException exception,
@@ -57,6 +68,24 @@ public class GlobalExceptionHandler {
                 HttpStatus.CONFLICT,
                 "Violação de integridade de dados: registro duplicado",
                 request.getRequestURI());
+    }
+
+    @ExceptionHandler({BadCredentialsException.class, DisabledException.class})
+    public ResponseEntity<StandardError> handleBadCredentials(HttpServletRequest request) {
+        return buildErrorResponse(HttpStatus.UNAUTHORIZED, "E-mail ou senha inválidos.", request.getRequestURI());
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<StandardError> handleResponseStatus(ResponseStatusException exception,
+            HttpServletRequest request) {
+        return buildErrorResponse(HttpStatus.valueOf(exception.getStatusCode().value()),
+                exception.getReason(), request.getRequestURI());
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<StandardError> handleAccessDenied(AccessDeniedException exception,
+            HttpServletRequest request) {
+        return buildErrorResponse(HttpStatus.FORBIDDEN, exception.getMessage(), request.getRequestURI());
     }
 
     @ExceptionHandler(Exception.class)

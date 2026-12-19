@@ -1,39 +1,55 @@
 package br.edu.ifrn.chamados.service;
 
+import br.edu.ifrn.chamados.dto.CategoriaRequest;
+import br.edu.ifrn.chamados.dto.CategoriaResponse;
+import br.edu.ifrn.chamados.exception.RegraNegocioException;
+import br.edu.ifrn.chamados.mapper.CategoriaMapper;
 import br.edu.ifrn.chamados.model.Categoria;
 import br.edu.ifrn.chamados.model.Setor;
 import br.edu.ifrn.chamados.repository.CategoriaRepository;
 import jakarta.persistence.EntityNotFoundException;
-import br.edu.ifrn.chamados.exception.RegraNegocioException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CategoriaService {
 
     private final CategoriaRepository categoriaRepository;
     private final SetorService setorService;
+    private final CategoriaMapper categoriaMapper;
 
-    public CategoriaService(CategoriaRepository categoriaRepository, SetorService setorService) {
+    public CategoriaService(
+            CategoriaRepository categoriaRepository, SetorService setorService, CategoriaMapper categoriaMapper) {
         this.categoriaRepository = categoriaRepository;
         this.setorService = setorService;
+        this.categoriaMapper = categoriaMapper;
     }
 
-    public Categoria create(Categoria categoria) {
-        categoria.setSetor(findSetor(categoria));
-        return categoriaRepository.save(categoria);
+    @Transactional
+    public CategoriaResponse create(CategoriaRequest request) {
+        Categoria categoria = categoriaMapper.toEntity(request);
+        categoria.setSetor(setorService.findById(request.setor().id()));
+        return categoriaMapper.toResponse(categoriaRepository.save(categoria));
     }
 
-    public Page<Categoria> findAll(String nome, Long setorId, Pageable pageable) {
+    @Transactional(readOnly = true)
+    public Page<CategoriaResponse> findAll(String nome, Long setorId, Pageable pageable) {
         String nomeFiltro = nome == null || nome.isBlank() ? null : nome;
-        return categoriaRepository.findByFiltros(nomeFiltro, setorId, pageable);
+        return categoriaRepository.findByFiltros(nomeFiltro, setorId, pageable).map(categoriaMapper::toResponse);
     }
 
-    public Page<Categoria> findBySetorId(Long setorId, Pageable pageable) {
+    @Transactional(readOnly = true)
+    public Page<CategoriaResponse> findBySetorId(Long setorId, Pageable pageable) {
         setorService.findById(setorId);
-        return categoriaRepository.findBySetorId(setorId, pageable);
+        return categoriaRepository.findBySetorId(setorId, pageable).map(categoriaMapper::toResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public CategoriaResponse getById(Long id) {
+        return categoriaMapper.toResponse(findById(id));
     }
 
     public Categoria findById(Long id) {
@@ -41,12 +57,13 @@ public class CategoriaService {
                 .orElseThrow(() -> new EntityNotFoundException("Categoria não encontrada: " + id));
     }
 
-    public Categoria update(Long id, Categoria categoriaAtualizada) {
+    @Transactional
+    public CategoriaResponse update(Long id, CategoriaRequest request) {
         Categoria categoria = findById(id);
-        categoria.setNome(categoriaAtualizada.getNome());
-        categoria.setDescricao(categoriaAtualizada.getDescricao());
-        categoria.setSetor(findSetor(categoriaAtualizada));
-        return categoriaRepository.save(categoria);
+        Setor setor = setorService.findById(request.setor().id());
+        categoriaMapper.update(request, categoria);
+        categoria.setSetor(setor);
+        return categoriaMapper.toResponse(categoriaRepository.save(categoria));
     }
 
     public void delete(Long id) {
@@ -57,13 +74,5 @@ public class CategoriaService {
             throw new RegraNegocioException(
                     "Não é possível excluir a categoria porque ela possui chamados vinculados.");
         }
-    }
-
-    private Setor findSetor(Categoria categoria) {
-        if (categoria == null || categoria.getSetor() == null || categoria.getSetor().getId() == null) {
-            throw new EntityNotFoundException("Setor não informado");
-        }
-
-        return setorService.findById(categoria.getSetor().getId());
     }
 }
