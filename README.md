@@ -4,25 +4,34 @@ API para registrar e tratar chamados de suporte. Usa Java 21, Spring Boot, Postg
 
 ## Como executar
 
-Na raiz do projeto, com Docker e Docker Compose v2:
+Com Docker Desktop ou Docker Engine com Compose v2 em execução, abra o terminal na pasta que contém o [`docker-compose.yml`](docker-compose.yml).
 
 ```powershell
-docker compose up --build
+docker compose up -d --build
+docker compose ps
 ```
 
-A API atende em `http://localhost:8080`. O Compose aguarda o PostgreSQL ficar saudável, e o Flyway aplica as migrations na inicialização. Use `docker compose down` para parar. Os volumes preservam os dados e as credenciais locais entre reinicializações.
+O Compose inicia o PostgreSQL, aguarda o banco ficar saudável e inicia a API. O Flyway aplica as migrations durante a inicialização. A API é publicada em **`http://127.0.0.1:8080`**.
+
+```powershell
+curl.exe -i http://127.0.0.1:8080/setores
+```
+
+No Windows, um **`401 Unauthorized`** nesse teste confirma que a API está respondendo. A rota exige autenticação. Use `docker compose down` para parar os serviços. Os volumes `postgres_data` e `api_credentials` preservam os dados e as credenciais geradas entre reinicializações.
 
 ### Administrador inicial
 
-O e-mail padrão é **`admin@chamados.local`**. Na primeira subida local, a senha é gerada e a conta é cadastrada com BCrypt. Em outro terminal, obtenha a senha do ambiente local:
+O e-mail inicial padrão é **`admin@chamados.local`**. Se `APP_ADMIN_PASSWORD` estiver vazio, a inicialização gera uma senha e a guarda no volume de credenciais. Consulte o valor pelo terminal local.
 
 ```powershell
 docker compose exec api cat /run/chamados/admin-password
 ```
 
-Se você definiu `APP_ADMIN_PASSWORD` antes da primeira subida, use o valor configurado. O seed é idempotente: encontra a conta já criada e preserva seu hash. Os usuários de exemplo da V2 sem hash continuam no banco. Para usar um técnico de exemplo, o administrador pode editar a conta e atribuir uma senha ou cadastrar um técnico novo.
+Se você configurou `APP_ADMIN_PASSWORD` antes de criar a conta, use a senha definida naquela ocasião. O cadastro inicial preserva o hash de uma conta já existente. Para autenticar um técnico de exemplo da V2, atribua uma senha à conta como administrador ou cadastre um técnico novo.
 
-O Compose aceita as seguintes variáveis opcionais, no ambiente ou em um `.env` local:
+### Variáveis opcionais
+
+O Compose funciona sem `.env`. Para personalizar a execução local, use [`.env.example`](.env.example) como referência.
 
 | Variável | Uso |
 |---|---|
@@ -36,9 +45,32 @@ Para executar o JAR diretamente, defina `SPRING_DATASOURCE_URL`, `SPRING_DATASOU
 
 ## Login e demonstração
 
-Faça `POST /auth/login` com `Content-Type: application/json` e os campos `email` e `senha`. A API responde com `token`, `tipo: Bearer` e `expiraEmSegundos`. Em uma rota protegida, use o cabeçalho `Authorization: Bearer <token>`.
+Faça `POST /auth/login` com `Content-Type: application/json` e os campos `email` e `senha`. A API responde com `token`, `tipo` (`Bearer`) e `expiraEmSegundos`. Nas rotas protegidas, envie o cabeçalho `Authorization: Bearer <token>`.
 
-Importe [chamados-v2.postman_collection.json](chamados-v2.postman_collection.json) no Postman. Preencha a variável local `adminSenha` com a senha do seed e execute as requisições na ordem. O roteiro faz login como administrador, cria um técnico, registra e autentica um solicitante, abre um chamado, assume, interage, resolve e verifica as respostas **401** e **403**. Os e-mails e matrículas da demonstração são gerados no começo da execução. O arquivo [requisicoes.http](requisicoes.http) traz exemplos para uso manual.
+A coleção [`chamados-v2.postman_collection.json`](chamados-v2.postman_collection.json) inclui 12 requisições. Importe o JSON no Postman ou use **Import → File** no Insomnia, que aceita o formato Postman v2.1. Ajuste `baseUrl` para `http://127.0.0.1:8080` e preencha `adminSenha` nas variáveis da coleção no Postman ou em **Base Environment** no Insomnia. Use `adminEmail` para indicar o e-mail configurado, caso seja diferente do padrão. Para enviar requisições manualmente, consulte [`requisicoes.http`](requisicoes.http).
+
+| Etapas | O que demonstrar | Resultado esperado |
+|---|---|---|
+| 01–03 | Login do administrador, cadastro do técnico do setor de TI e registro do solicitante | `200`, `201`, `201` |
+| 04–06 | Login do solicitante, abertura do chamado e login do técnico | `200`, `201` com `ABERTO`, `200` |
+| 07–10 | Técnico assume, registra interação e resolve. Solicitante consulta o histórico. | `EM_ATENDIMENTO`, interação criada, `RESOLVIDO` e histórico com a interação |
+| 11–12 | Chamar `GET /chamados` sem token e `GET /setores` com token de solicitante | `401 Unauthorized` e `403 Forbidden` |
+
+No primeiro ensaio, execute **01 a 12** em ordem. A etapa 01 gera novos e-mails e matrículas, então inicie por ela se quiser recriar as contas. Para repetir a demonstração com as contas do ensaio, siga da **04 à 12**. A etapa 05 cria um chamado com novo ID e guarda esse valor para as requisições seguintes.
+
+O roteiro usa a categoria de rede (`categoriaId=2`) do setor de TI (`setorId=1`), inseridos pela migration V2. Se escolher outra categoria, informe também o ID do setor correspondente para que o técnico consiga assumir o chamado.
+
+### Diagnóstico rápido
+
+| Sintoma | O que conferir |
+|---|---|
+| O cliente informa falha de conexão | Confira `baseUrl`, execute `docker compose ps` e consulte `docker compose logs --tail=50 api`. O teste com `curl.exe` na seção de execução confirma o acesso à porta. |
+| O log menciona `APP_JWT_SECRET` e 32 bytes | Para usar a chave gerada pelo projeto, deixe a variável vazia no `.env` e na sessão do terminal. Um valor personalizado precisa estar em Base64 e resultar em pelo menos 32 bytes após decodificação. Depois da correção, execute `docker compose up -d --force-recreate api`. |
+| `POST /auth/login` responde `401` | Confira o e-mail e a senha do administrador inicial. Se a conta já existia, use a senha cadastrada originalmente. |
+| Uma rota protegida responde `401` | Envie um token válido no cabeçalho Bearer. Se tiver expirado, repita o login do perfil correspondente. |
+| Uma rota protegida responde `403` | Confira o perfil e as regras do recurso. Por exemplo, `GET /setores` exige `ADMIN`. |
+
+## Endpoints e permissões
 
 | Método e rota | Acesso |
 |---|---|
@@ -58,9 +90,10 @@ A autoria é obtida do usuário autenticado. O cadastro de chamado recebe `titul
 
 ## Onde mostrar o código na entrevista
 
-- **Autenticação:** `AuthController` recebe a solicitação; `AuthService` usa o `AuthenticationManager` para verificar a senha; `JwtService` emite o JWT.
-- **Validação e autorização:** `SecurityConfig` configura o filtro Bearer do Spring Security e os perfis por URL. `JwtConfig` valida HS256, emissor e expiração. `JwtUsuarioConverter` consulta o usuário atual para aplicar o bloqueio de técnicos desativados. `ChamadoService` verifica dono, setor e atribuição. `UsuarioService` usa `@PreAuthorize` nas operações administrativas sobre técnicos.
-- **MapStruct:** `ChamadoMapper` achata os dados relacionados, `InteracaoMapper` mapeia o histórico e `SetorMapper.patch` atualiza a entidade existente com `@MappingTarget`. Use `./mvnw compile` (ou `.\mvnw.cmd compile` no Windows) e abra `target/generated-sources/annotations/br/edu/ifrn/chamados/mapper/` para mostrar o Java gerado.
+- **Camadas e injeção de dependência.** O `create` do [`SetorController`](src/main/java/br/edu/ifrn/chamados/controller/SetorController.java) recebe a requisição e chama o [`SetorService`](src/main/java/br/edu/ifrn/chamados/service/SetorService.java). Os construtores mostram o Spring fornecendo as dependências, incluindo o repositório e o mapper no service.
+- **DTOs e MapStruct.** [`SetorRequest`](src/main/java/br/edu/ifrn/chamados/dto/SetorRequest.java) define os campos de entrada, e [`SetorResponse`](src/main/java/br/edu/ifrn/chamados/dto/SetorResponse.java) define os de saída. O service usa [`SetorMapper`](src/main/java/br/edu/ifrn/chamados/mapper/SetorMapper.java) em `toEntity`, salva a entidade e usa `toResponse`. O mapper também implementa atualização parcial com `@MappingTarget`. O [`ChamadoMapper`](src/main/java/br/edu/ifrn/chamados/mapper/ChamadoMapper.java) converte campos relacionados e delega o mapeamento das interações ao `InteracaoMapper`. Para ver o Java gerado, rode `./mvnw compile` ou `.\mvnw.cmd compile` no Windows e abra `target/generated-sources/annotations/br/edu/ifrn/chamados/mapper/`.
+- **Autenticação e JWT.** O [`AuthController`](src/main/java/br/edu/ifrn/chamados/controller/AuthController.java) chama o [`AuthService`](src/main/java/br/edu/ifrn/chamados/service/AuthService.java), que usa o `AuthenticationManager` para verificar as credenciais. Em seguida, o [`JwtService`](src/main/java/br/edu/ifrn/chamados/service/JwtService.java) usa o `JwtEncoder` para assinar o token. O [`JwtConfig`](src/main/java/br/edu/ifrn/chamados/config/JwtConfig.java) configura o encoder e o decoder. Nas rotas protegidas, o decoder verifica assinatura, emissor e validade, enquanto o [`JwtUsuarioConverter`](src/main/java/br/edu/ifrn/chamados/security/JwtUsuarioConverter.java) carrega a conta e confere se está ativa e se ID e perfil correspondem ao token.
+- **Autorização.** O [`SecurityConfig`](src/main/java/br/edu/ifrn/chamados/config/SecurityConfig.java) define os perfis permitidos por rota. O [`ChamadoService`](src/main/java/br/edu/ifrn/chamados/service/ChamadoService.java) também verifica a propriedade do chamado, o setor e a atribuição ao técnico, conforme a operação. O [`UsuarioService`](src/main/java/br/edu/ifrn/chamados/service/UsuarioService.java) usa `@PreAuthorize` nas operações administrativas sobre técnicos.
 
 ## Estudos obrigatórios: Flyway e evolução de schema
 
